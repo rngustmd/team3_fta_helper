@@ -83,7 +83,6 @@ export default function App() {
   return (
     <main>
       <header>
-        <span className="tag">수입비용 계산기</span>
         <h1>수입 초보를 위한 FTA 관세 비교 AI 도우미</h1>
         <p>상품 이름을 넣으면 HS코드 후보 3개와 총 수입비용을 비교해 드려요.</p>
       </header>
@@ -110,10 +109,10 @@ export default function App() {
         <button disabled={loading}>{loading ? "찾는 중…" : "관세 비교하기"}</button>
         <ul className="hints">
           <li>상품 이름에 재질과 용도를 함께 쓰면 더 정확하게 찾을 수 있어요.</li>
-          <li>가격 조건은 인보이스에서 확인하세요. EXW, DDP 등 다른 조건은 계산이 다를 수 있어요.</li>
+          <li>가격 조건은 인보이스 금액에 운임과 보험료가 들어 있는지를 뜻해요. 인보이스에서 확인하세요. EXW, DDP 등 다른 조건은 계산이 다를 수 있어요.</li>
           {rates && <li>환율은 관세청 주간환율({fxDate(rates["적용시작"])}부터 적용){rates["지난환율"] ? " 중 마지막으로 받은 값이에요. 최신 환율인지 확인하세요." : "이에요. 직접 고칠 수도 있어요."}</li>}
           {!rates && ["일본", "베트남"].includes(form.country) && <li>은행 환율이 100{money} 기준이면 100으로 나눠서 넣으세요.</li>}
-          <li>다른 돈으로 결제한다면 금액과 환율을 모두 그 돈 기준으로 넣으세요. 개인정보와 회사 비밀은 넣지 마세요.</li>
+          <li>다른 통화로 결제한다면 금액과 환율을 모두 그 통화 기준으로 넣으세요. 개인정보와 회사 비밀은 넣지 마세요.</li>
         </ul>
       </form>
 
@@ -141,7 +140,7 @@ function NumberInput({ label, unit, included = false, value, ...props }) {
     <label>
       <span>{label} <i>({unit})</i></span>
       <input type="number" step="any" required {...props}
-        value={included ? "" : value} disabled={included} placeholder={included ? "금액에 포함됨" : ""} />
+        value={included ? "" : value} disabled={included} placeholder={included ? "입력 불필요" : ""} />
     </label>
   );
 }
@@ -158,6 +157,9 @@ function Result({ data }) {
     <>
       {data["방식"] === "SVM" && (
         <p className="box warn">지금은 Gemini가 응답하지 않아 머신러닝(SVM)만으로 골랐어요. 정확도가 낮으니 잠시 뒤에 다시 해보세요.</p>
+      )}
+      {data["경고"] && (
+        <p className="box warn"><b>1순위 추천이 틀릴 수 있어요.</b> 머신러닝(SVM)과 Gemini의 판단이 달라요. 후보 3개를 모두 비교하고, 관세사나 관세청에 꼭 확인하세요.</p>
       )}
 
       <section className="summary">

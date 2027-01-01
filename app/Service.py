@@ -17,9 +17,13 @@ def svm_only(name):
 
 # 2) 추천 -> 후보별 비용 계산 -> 비용 차이 비교
 def compare(name, country, goods, freight, insurance, fx):
+    warn = False
     try:
-        picks = recommend(name)["추천"]
+        answer = recommend(name)
+        picks = answer["추천"]
         method = "SVM + Gemini"
+        # SVM 1등과 최종 1순위의 앞 4자리가 다르면 틀릴 가능성이 높다고 경고
+        warn = bool(picks) and picks[0]["hs"][:4] != answer["SVM 후보"][0]
     except Exception as e:
         print("Gemini 실패:", type(e).__name__, str(e)[:100])
         picks = []
@@ -49,4 +53,4 @@ def compare(name, country, goods, freight, insurance, fx):
     fta = [(r["FTA"] or r["일반"])["총비용"] for r in results]
     diff = {"일반": max(general) - min(general), "FTA": max(fta) - min(fta)}
     signal = "빨강" if max(diff.values()) > 0 else "초록"
-    return {"방식": method, "signal": signal, "diff": diff, "items": results}
+    return {"방식": method, "경고": warn, "signal": signal, "diff": diff, "items": results}
