@@ -1,0 +1,6 @@
+.env
+__pycache__/
+*.pyc
+.vscode/
+*.joblib
+node_modules/
