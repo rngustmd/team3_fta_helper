@@ -91,7 +91,7 @@ export default function App() {
       <form className="box" onSubmit={submit}>
         <h2>수입 정보 입력</h2>
         <label className="name">상품 이름
-          <input name="name" value={form.name} onChange={change} placeholder="예: 텀블러" maxLength={200} required />
+          <input name="name" value={form.name} onChange={change} placeholder="예: 스테인리스 진공 텀블러" maxLength={200} required />
         </label>
         <label className="wide">수입할 나라
           <select name="country" value={form.country} onChange={changeCountry}>
@@ -109,6 +109,7 @@ export default function App() {
         <NumberInput label="환율" unit={`1${money}당 원`} name="fx" min="0.0001" value={form.fx} onChange={change} />
         <button disabled={loading}>{loading ? "찾는 중…" : "관세 비교하기"}</button>
         <ul className="hints">
+          <li>상품 이름에 재질과 용도를 함께 쓰면 더 정확하게 찾을 수 있어요.</li>
           <li>가격 조건은 인보이스에서 확인하세요. EXW, DDP 등 다른 조건은 계산이 다를 수 있어요.</li>
           {rates && <li>환율은 관세청 주간환율({fxDate(rates["적용시작"])}부터 적용){rates["지난환율"] ? " 중 마지막으로 받은 값이에요. 최신 환율인지 확인하세요." : "이에요. 직접 고칠 수도 있어요."}</li>}
           {!rates && ["일본", "베트남"].includes(form.country) && <li>은행 환율이 100{money} 기준이면 100으로 나눠서 넣으세요.</li>}

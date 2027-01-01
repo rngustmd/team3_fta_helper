@@ -1,6 +1,7 @@
 # evaluate.py : SVM만 / Gemini만 / SVM+Gemini 정답률 비교
 # 실행 위치 : team3_fta_helper 폴더
 # 연습 : python train/evaluate.py 검증 20
+# 경고 모델용 : python train/evaluate.py 검증 220 경고용   (Gemini만 쓰는 시험을 빼서 한 문제에 2번만 부름)
 # 본 시험 : python train/evaluate.py 테스트 200   (멈춰도 다시 실행하면 이어서 진행)
 import contextlib
 import io
@@ -19,6 +20,7 @@ count = int(sys.argv[2]) if len(sys.argv) > 2 else 20
 MODEL = "gemini-3.5-flash-lite"
 rec.MODELS = [MODEL]   # 점수를 비교하려면 모델을 하나로 고정해야 한다
 METHODS = ["SVM만", "Gemini만", "SVM+Gemini"]
+FAST = len(sys.argv) > 3 and sys.argv[3] == "경고용"
 FILE = f"train/results/정답률_{kind}.csv"
 
 
@@ -42,7 +44,7 @@ def solve(name):
     both = list(dict.fromkeys(from_ai + from_svm))
     return {
         "SVM만": [r["hs"] for r in svm_only(name)],
-        "Gemini만": [r["hs"] for r in patient(lambda: rec.pick(name, from_ai))] if from_ai else [],
+        "Gemini만": [r["hs"] for r in patient(lambda: rec.pick(name, from_ai))] if from_ai and not FAST else [],
         "SVM+Gemini": [r["hs"] for r in patient(lambda: rec.pick(name, both))],
     }
 
@@ -65,6 +67,8 @@ for i, q in enumerate(quiz.itertuples(), start=1):
     print(f"{i}/{count} {q.이름[:20]}")
 
 # 5) 채점
+if FAST:
+    METHODS.remove("Gemini만")   # 풀지 않은 방법은 채점하지 않기
 done = done[done["이름"].isin(quiz["이름"])]
 table = []
 for m in METHODS:
@@ -80,4 +84,4 @@ pd.set_option("display.unicode.east_asian_width", True)
 pd.set_option("display.width", 200)
 print(f"\n{kind} 문제 {len(done)}개 / 모델: {MODEL}")
 print(table.to_string(index=False))
-table.to_csv(f"train/results/정답률_{kind}_요약.csv", index=False, encoding="utf-8-sig")
+table.to_csv(f"train/results/정답률_{kind}{'_경고용' if FAST else ''}_요약.csv", index=False, encoding="utf-8-sig")
