@@ -4,6 +4,12 @@ import "./App.css";
 // 나라와 그 나라의 통화
 const CURRENCY = { 중국: "위안", 베트남: "동", 미국: "달러", EU: "유로", 일본: "엔", 인도: "루피" };
 const COUNTRIES = Object.keys(CURRENCY);
+// 인보이스의 가격 조건: 금액에 이미 들어 있는 비용은 다시 더하지 않는다
+const TERMS = {
+  FOB: { label: "상품값만 (FOB)", freight: false, insurance: false },
+  CFR: { label: "운임 포함 (CFR)", freight: true, insurance: false },
+  CIF: { label: "운임·보험료 포함 (CIF)", freight: true, insurance: true },
+};
 const API = "http://127.0.0.1:8000/api";
 
 // 화면 표시용 함수 (비용과 세율은 서버가 계산한 값만 쓴다)
@@ -15,7 +21,7 @@ const gap = (n) => (n > 0 ? `최대 ${won(n)} 차이` : "차이 없음");
 export default function App() {
   // 1) 입력값, 결과, 오류, 기다리는 중인지 저장하는 곳
   const [form, setForm] = useState({
-    name: "", country: "중국", goods: "", freight: "", insurance: "", fx: "",
+    name: "", country: "중국", terms: "FOB", goods: "", freight: "", insurance: "", fx: "",
   });
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
@@ -41,6 +47,7 @@ export default function App() {
     setForm({ ...form, country, fx: rates ? String(rates["환율"][country]) : "" });
   };
   const money = CURRENCY[form.country];
+  const included = TERMS[form.terms];   // 금액에 이미 포함된 비용
 
   // 3) 버튼을 누르면 서버에 보내기
   async function submit(e) {
@@ -57,8 +64,8 @@ export default function App() {
           name,
           country: form.country,
           goods: Number(form.goods),
-          freight: Number(form.freight),
-          insurance: Number(form.insurance),
+          freight: included.freight ? 0 : Number(form.freight),
+          insurance: included.insurance ? 0 : Number(form.insurance),
           fx: Number(form.fx),
         }),
       });
@@ -83,7 +90,7 @@ export default function App() {
 
       <form className="box" onSubmit={submit}>
         <h2>수입 정보 입력</h2>
-        <label className="wide">상품 이름
+        <label className="name">상품 이름
           <input name="name" value={form.name} onChange={change} placeholder="예: 텀블러" maxLength={200} required />
         </label>
         <label className="wide">수입할 나라
@@ -91,16 +98,22 @@ export default function App() {
             {COUNTRIES.map((c) => <option key={c}>{c}</option>)}
           </select>
         </label>
-        <NumberInput label="상품값" unit={money} name="goods" min="0.01" value={form.goods} onChange={change} />
-        <NumberInput label="운임" unit={money} name="freight" min="0" value={form.freight} onChange={change} />
-        <NumberInput label="보험료" unit={money} name="insurance" min="0" value={form.insurance} onChange={change} />
+        <label className="wide">가격 조건
+          <select name="terms" value={form.terms} onChange={change}>
+            {Object.entries(TERMS).map(([code, t]) => <option key={code} value={code}>{t.label}</option>)}
+          </select>
+        </label>
+        <NumberInput label="인보이스 금액" unit={money} name="goods" min="0.01" value={form.goods} onChange={change} />
+        <NumberInput label="운임" unit={money} name="freight" min="0" value={form.freight} onChange={change} included={included.freight} />
+        <NumberInput label="보험료" unit={money} name="insurance" min="0" value={form.insurance} onChange={change} included={included.insurance} />
         <NumberInput label="환율" unit={`1${money}당 원`} name="fx" min="0.0001" value={form.fx} onChange={change} />
         <button disabled={loading}>{loading ? "찾는 중…" : "관세 비교하기"}</button>
-        <small>
-          {rates && `환율은 관세청 주간환율(${fxDate(rates["적용시작"])}부터 적용)${rates["지난환율"] ? " 중 마지막으로 받은 값이에요. 최신 환율인지 확인하세요. " : "이에요. 직접 고칠 수도 있어요. "}`}
-          {!rates && ["일본", "베트남"].includes(form.country) && `은행 환율이 100${money} 기준이면 100으로 나눠서 넣으세요. `}
-          다른 돈으로 결제한다면 상품값, 운임, 보험료, 환율을 모두 그 돈 기준으로 넣으세요. 개인정보와 회사 비밀은 넣지 마세요.
-        </small>
+        <ul className="hints">
+          <li>가격 조건은 인보이스에서 확인하세요. EXW, DDP 등 다른 조건은 계산이 다를 수 있어요.</li>
+          {rates && <li>환율은 관세청 주간환율({fxDate(rates["적용시작"])}부터 적용){rates["지난환율"] ? " 중 마지막으로 받은 값이에요. 최신 환율인지 확인하세요." : "이에요. 직접 고칠 수도 있어요."}</li>}
+          {!rates && ["일본", "베트남"].includes(form.country) && <li>은행 환율이 100{money} 기준이면 100으로 나눠서 넣으세요.</li>}
+          <li>다른 돈으로 결제한다면 금액과 환율을 모두 그 돈 기준으로 넣으세요. 개인정보와 회사 비밀은 넣지 마세요.</li>
+        </ul>
       </form>
 
       <div aria-live="polite">
@@ -122,11 +135,12 @@ export default function App() {
   );
 }
 
-function NumberInput({ label, unit, ...props }) {
+function NumberInput({ label, unit, included = false, value, ...props }) {
   return (
     <label>
       <span>{label} <i>({unit})</i></span>
-      <input type="number" step="any" required {...props} />
+      <input type="number" step="any" required {...props}
+        value={included ? "" : value} disabled={included} placeholder={included ? "금액에 포함됨" : ""} />
     </label>
   );
 }
@@ -214,6 +228,7 @@ function Card({ item, rank, maxTax }) {
           <span>{item["협정"].replace(/^RCEP_.*/, "RCEP").replace("_", " ")} <b>{item["FTA세율"]}%</b></span>
           <strong>{won(item.FTA["총비용"])}</strong>
           <TaxBar cost={item.FTA} max={maxTax} />
+          <p className="save">일반 세율보다 {won(item["일반"]["총비용"] - item.FTA["총비용"])} 절약</p>
         </div>
       ) : (
         <div className="price none">일반 세율보다 낮은 FTA 세율이 없어요.</div>

@@ -36,7 +36,7 @@ def calculate(hs, country, goods, freight, insurance, fx):
     if row["종량세주의"] == 1:
         result["주의1"] = "무게나 수량으로도 관세를 매기는 품목"
     if pd.notna(row["추천없을때_세율"]):
-        result["주의2"] = f"추천을 못 받으면 세율 {row['추천없을때_세율']}%"
+        result["주의2"] = f"일반 세율은 추천을 못 받으면 {row['추천없을때_세율']:g}%"
     return result
 
 if __name__ == "__main__":
