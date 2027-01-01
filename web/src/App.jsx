@@ -1,13 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "./App.css";
 
 // 나라와 그 나라의 통화
 const CURRENCY = { 중국: "위안", 베트남: "동", 미국: "달러", EU: "유로", 일본: "엔", 인도: "루피" };
 const COUNTRIES = Object.keys(CURRENCY);
+const API = "http://127.0.0.1:8000/api";
 
 // 화면 표시용 함수 (비용과 세율은 서버가 계산한 값만 쓴다)
 const won = (n) => `${n.toLocaleString("ko-KR")}원`;
 const hsCode = (hs) => `${hs.slice(0, 4)}.${hs.slice(4, 6)}-${hs.slice(6)}`;
+const fxDate = (d) => `${Number(d.slice(4, 6))}월 ${Number(d.slice(6))}일`;
 const gap = (n) => (n > 0 ? `최대 ${won(n)} 차이` : "차이 없음");
 
 export default function App() {
@@ -18,11 +20,26 @@ export default function App() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [rates, setRates] = useState(null);   // 관세청 주간환율
+
+  // 화면이 열리면 환율을 받아서 빈 환율 칸 채우기
+  useEffect(() => {
+    fetch(`${API}/fx`)
+      .then((res) => (res.ok ? res.json() : Promise.reject()))
+      .then((fx) => {
+        setRates(fx);
+        setForm((f) => (f.fx === "" ? { ...f, fx: String(fx["환율"][f.country]) } : f));
+      })
+      .catch(() => {});   // 못 받으면 직접 입력
+  }, []);
 
   // 2) 칸에 글자를 쓸 때마다 저장
   const change = (e) => setForm({ ...form, [e.target.name]: e.target.value });
-  // 나라를 바꾸면 통화도 바뀌므로, 전에 쓴 환율은 지우기
-  const changeCountry = (e) => setForm({ ...form, country: e.target.value, fx: "" });
+  // 나라를 바꾸면 그 나라 환율로 바꾸기 (환율을 못 받았으면 비우기)
+  const changeCountry = (e) => {
+    const country = e.target.value;
+    setForm({ ...form, country, fx: rates ? String(rates["환율"][country]) : "" });
+  };
   const money = CURRENCY[form.country];
 
   // 3) 버튼을 누르면 서버에 보내기
@@ -33,7 +50,7 @@ export default function App() {
     setError("");
     setData(null);
     try {
-      const res = await fetch("http://127.0.0.1:8000/api/recommend", {
+      const res = await fetch(`${API}/recommend`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -80,7 +97,8 @@ export default function App() {
         <NumberInput label="환율" unit={`1${money}당 원`} name="fx" min="0.0001" value={form.fx} onChange={change} />
         <button disabled={loading}>{loading ? "찾는 중…" : "관세 비교하기"}</button>
         <small>
-          {["일본", "베트남"].includes(form.country) && `은행 환율이 100${money} 기준이면 100으로 나눠서 넣으세요. `}
+          {rates && `환율은 관세청 주간환율(${fxDate(rates["적용시작"])}부터 적용)${rates["지난환율"] ? " 중 마지막으로 받은 값이에요. 최신 환율인지 확인하세요. " : "이에요. 직접 고칠 수도 있어요. "}`}
+          {!rates && ["일본", "베트남"].includes(form.country) && `은행 환율이 100${money} 기준이면 100으로 나눠서 넣으세요. `}
           다른 돈으로 결제한다면 상품값, 운임, 보험료, 환율을 모두 그 돈 기준으로 넣으세요. 개인정보와 회사 비밀은 넣지 마세요.
         </small>
       </form>
@@ -95,6 +113,7 @@ export default function App() {
         <h2>수입 전에 확인하세요</h2>
         <ul>
           <li>2026년 2월 세율 자료 기준이에요.</li>
+          <li>실제 관세는 수입신고를 하는 날의 관세청 환율로 계산돼요.</li>
           <li>FTA 세율을 적용받으려면 원산지증명서가 필요해요.</li>
           <li>AI 추천은 틀릴 수 있어요. 최종 HS코드는 관세사나 관세청에 확인하세요.</li>
         </ul>

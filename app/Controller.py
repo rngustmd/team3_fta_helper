@@ -3,6 +3,7 @@ from typing import Literal
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 from Service import compare
+from fx import get_fx
 
 router = APIRouter(prefix="/api")
 
@@ -22,3 +23,9 @@ class Product(BaseModel):
 @router.post("/recommend")
 def recommend_api(p: Product):
     return compare(p.name, p.country, p.goods, p.freight, p.insurance, p.fx)
+
+
+# 3) 관세청 주간환율
+@router.get("/fx")
+def fx_api():
+    return get_fx()

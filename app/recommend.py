@@ -61,16 +61,17 @@ def top(model, names, k=3):
     return model.classes_[order]
 
 
-def recommend(name):
-    # 2) 앞 4자리 후보 모으기: SVM 5개 + Gemini 5개
-    from_svm = list(top(svm, [name], 5)[0])
-    from_ai = ask(
+def gemini_codes(name):
+    """Gemini에게 앞 4자리 후보 5개 받기"""
+    codes = ask(
         f"수입 상품 '{name}'에 맞는 HS코드 앞 4자리를 가능성이 높은 순서로 5개 고르세요. 숫자 4자리만 쓰세요.",
         Headings,
     ).codes
-    from_ai = [c for c in from_ai if c in headings.index]   # 실제로 있는 번호만
-    codes = list(dict.fromkeys(from_ai + from_svm))         # 합치고 중복 빼기
+    return [c for c in codes if c in headings.index]   # 실제로 있는 번호만
 
+
+def pick(name, codes):
+    """앞 4자리 후보에 속한 상품 중에서 Gemini가 3개 고르기"""
     # 3) 관세청 목록에서 후보 상품 찾기
     found = items[items["앞4자리"].isin(codes)]
     lines = (found["hs"] + " | " + found["호"].str[:60] + " > " + found["소호"].str[:60] + " > " + found["품목"]).tolist()
@@ -92,7 +93,15 @@ def recommend(name):
         if p.hs in set(found["hs"]) and p.hs not in used:
             used.add(p.hs)
             result.append({"hs": p.hs, "이유": p.reason})
-    return {"SVM 후보": from_svm, "Gemini 후보": from_ai, "추천": result[:3]}
+    return result[:3]
+
+
+def recommend(name):
+    # 2) 앞 4자리 후보 모으기: SVM 5개 + Gemini 5개
+    from_svm = list(top(svm, [name], 5)[0])
+    from_ai = gemini_codes(name)
+    codes = list(dict.fromkeys(from_ai + from_svm))   # 합치고 중복 빼기
+    return {"SVM 후보": from_svm, "Gemini 후보": from_ai, "추천": pick(name, codes)}
 
 
 if __name__ == "__main__":
