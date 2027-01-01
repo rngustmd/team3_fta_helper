@@ -85,3 +85,13 @@ h1 { font-size: 2.3rem; }
 .price { align-items: center; }
 .price span { line-height: 1.3; }
 .price span b { display: block; }
+
+/* 세금 막대 */
+.tax { flex: 0 0 100%; margin-top: 6px; }
+.tax small { display: block; margin-top: 4px; font-size: 0.85rem; color: var(--soft); }
+.bar { display: flex; gap: 2px; height: 12px; }
+.bar i { border-radius: 0; }
+.bar i:last-child { border-radius: 0 3px 3px 0; }
+.duty { background: #c9822b; }
+.vat { background: #2f5fb3; }
+.legend .key { display: inline-block; width: 11px; height: 11px; margin: 0 5px 0 10px; border-radius: 2px; }

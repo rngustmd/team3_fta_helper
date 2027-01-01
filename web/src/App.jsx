@@ -135,6 +135,9 @@ function NumberInput({ label, unit, ...props }) {
 function Result({ data }) {
   const red = data.signal === "빨강";
   const hasFta = data.items.some((item) => item.FTA);
+  // 세금(관세+부가세)이 가장 큰 값을 막대 길이 100%로 쓰기
+  const tax = (c) => (c ? c["관세"] + c["부가세"] : 0);
+  const maxTax = Math.max(...data.items.flatMap((item) => [tax(item["일반"]), tax(item.FTA)]));
 
   return (
     <>
@@ -162,20 +165,36 @@ function Result({ data }) {
 
       <div className="list-title">
         <h2>HS코드 후보 {data.items.length}개</h2>
-        <span>총 수입비용 · 원화 기준</span>
+        <span className="legend">막대는 내는 세금이에요 <i className="key duty" />관세 <i className="key vat" />부가세</span>
       </div>
       <div className="cards">
-        {data.items.map((item, i) => <Card key={item.hs} item={item} rank={i + 1} />)}
+        {data.items.map((item, i) => <Card key={item.hs} item={item} rank={i + 1} maxTax={maxTax} />)}
       </div>
     </>
   );
 }
 
-function Card({ item, rank }) {
+// 5) 세금 막대: 관세와 부가세를 이어 붙여 후보끼리 길이로 비교
+function TaxBar({ cost, max }) {
+  const width = (n) => ({ width: `${max > 0 ? (n / max) * 100 : 0}%` });
+  const text = `관세 ${won(cost["관세"])} + 부가세 ${won(cost["부가세"])}`;
+  return (
+    <div className="tax" title={text}>
+      <div className="bar" aria-hidden="true">
+        {cost["관세"] > 0 && <i className="duty" style={width(cost["관세"])} />}
+        <i className="vat" style={width(cost["부가세"])} />
+      </div>
+      <small>{text}</small>
+    </div>
+  );
+}
+
+function Card({ item, rank, maxTax }) {
   // 이름에서 반복되는 말을 빼고, 가장 자세한 이름을 제목으로 쓰기
   const parts = [...new Set(item["이름"].split(" > "))];
   const last = parts.at(-1);
-  const upper = (parts.at(-2) ?? "").replace(/[([].*?[)\]]/g, "");   // 괄호 설명 빼기
+  const plain = parts.map((x) => x.replace(/[([].*?[)\]]/g, "").trim());   // 괄호 설명 빼기
+  const upper = plain.slice(0, -1).findLast((x) => x !== "기타");
   const title = last === "기타" && upper ? `${upper.slice(0, 40)} 중 기타` : last;
   const group = parts.slice(0, -1).join(" > ");
 
@@ -188,11 +207,13 @@ function Card({ item, rank }) {
       <div className="price">
         <span>일반 <b>{item["일반세율"]}%</b></span>
         <strong>{won(item["일반"]["총비용"])}</strong>
+        <TaxBar cost={item["일반"]} max={maxTax} />
       </div>
       {item.FTA ? (
         <div className="price fta">
           <span>{item["협정"].replace(/^RCEP_.*/, "RCEP").replace("_", " ")} <b>{item["FTA세율"]}%</b></span>
           <strong>{won(item.FTA["총비용"])}</strong>
+          <TaxBar cost={item.FTA} max={maxTax} />
         </div>
       ) : (
         <div className="price none">일반 세율보다 낮은 FTA 세율이 없어요.</div>
