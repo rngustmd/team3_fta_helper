@@ -1,122 +1,186 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useState } from "react";
+import "./App.css";
 
-function App() {
-  const [count, setCount] = useState(0)
+// 나라와 그 나라의 통화
+const CURRENCY = { 중국: "위안", 베트남: "동", 미국: "달러", EU: "유로", 일본: "엔", 인도: "루피" };
+const COUNTRIES = Object.keys(CURRENCY);
+
+// 화면 표시용 함수 (비용과 세율은 서버가 계산한 값만 쓴다)
+const won = (n) => `${n.toLocaleString("ko-KR")}원`;
+const hsCode = (hs) => `${hs.slice(0, 4)}.${hs.slice(4, 6)}-${hs.slice(6)}`;
+const gap = (n) => (n > 0 ? `최대 ${won(n)} 차이` : "차이 없음");
+
+export default function App() {
+  // 1) 입력값, 결과, 오류, 기다리는 중인지 저장하는 곳
+  const [form, setForm] = useState({
+    name: "", country: "중국", goods: "", freight: "", insurance: "", fx: "",
+  });
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  // 2) 칸에 글자를 쓸 때마다 저장
+  const change = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+  // 나라를 바꾸면 통화도 바뀌므로, 전에 쓴 환율은 지우기
+  const changeCountry = (e) => setForm({ ...form, country: e.target.value, fx: "" });
+  const money = CURRENCY[form.country];
+
+  // 3) 버튼을 누르면 서버에 보내기
+  async function submit(e) {
+    e.preventDefault();
+    const name = form.name.trim();
+    setLoading(true);
+    setError("");
+    setData(null);
+    try {
+      const res = await fetch("http://127.0.0.1:8000/api/recommend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          country: form.country,
+          goods: Number(form.goods),
+          freight: Number(form.freight),
+          insurance: Number(form.insurance),
+          fx: Number(form.fx),
+        }),
+      });
+      if (res.status === 422) throw new Error("입력값을 다시 확인해 주세요.");
+      if (!res.ok) throw new Error("서버에서 오류가 났어요.");
+      setData({ ...(await res.json()), name, country: form.country });
+    } catch (err) {
+      // 서버가 꺼져 있으면 TypeError가 난다
+      setError(err instanceof TypeError ? "서버에 연결하지 못했어요. 서버가 켜져 있는지 확인해 주세요." : err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <main>
+      <header>
+        <span className="tag">수입비용 계산기</span>
+        <h1>수입 초보를 위한 FTA 관세 비교 AI 도우미</h1>
+        <p>상품 이름을 넣으면 HS코드 후보 3개와 총 수입비용을 비교해 드려요.</p>
+      </header>
+
+      <form className="box" onSubmit={submit}>
+        <h2>수입 정보 입력</h2>
+        <label className="wide">상품 이름
+          <input name="name" value={form.name} onChange={change} placeholder="예: 텀블러" maxLength={200} required />
+        </label>
+        <label className="wide">수입할 나라
+          <select name="country" value={form.country} onChange={changeCountry}>
+            {COUNTRIES.map((c) => <option key={c}>{c}</option>)}
+          </select>
+        </label>
+        <NumberInput label="상품값" unit={money} name="goods" min="0.01" value={form.goods} onChange={change} />
+        <NumberInput label="운임" unit={money} name="freight" min="0" value={form.freight} onChange={change} />
+        <NumberInput label="보험료" unit={money} name="insurance" min="0" value={form.insurance} onChange={change} />
+        <NumberInput label="환율" unit={`1${money}당 원`} name="fx" min="0.0001" value={form.fx} onChange={change} />
+        <button disabled={loading}>{loading ? "찾는 중…" : "관세 비교하기"}</button>
+        <small>
+          {["일본", "베트남"].includes(form.country) && `은행 환율이 100${money} 기준이면 100으로 나눠서 넣으세요. `}
+          다른 돈으로 결제한다면 상품값, 운임, 보험료, 환율을 모두 그 돈 기준으로 넣으세요. 개인정보와 회사 비밀은 넣지 마세요.
+        </small>
+      </form>
+
+      <div aria-live="polite">
+        {loading && <p className="box wait">AI가 HS코드를 찾고 있어요. 잠시만 기다려 주세요.</p>}
+        {error && <p className="box error">{error}</p>}
+        {data && <Result data={data} />}
+      </div>
+
+      <section className="box notice">
+        <h2>수입 전에 확인하세요</h2>
+        <ul>
+          <li>2026년 2월 세율 자료 기준이에요.</li>
+          <li>FTA 세율을 적용받으려면 원산지증명서가 필요해요.</li>
+          <li>AI 추천은 틀릴 수 있어요. 최종 HS코드는 관세사나 관세청에 확인하세요.</li>
+        </ul>
+      </section>
+    </main>
+  );
+}
+
+function NumberInput({ label, unit, ...props }) {
+  return (
+    <label>
+      <span>{label} <i>({unit})</i></span>
+      <input type="number" step="any" required {...props} />
+    </label>
+  );
+}
+
+// 4) 결과 요약과 후보 카드
+function Result({ data }) {
+  const red = data.signal === "빨강";
+  const hasFta = data.items.some((item) => item.FTA);
 
   return (
     <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
+      {data["방식"] === "SVM" && (
+        <p className="box warn">지금은 Gemini가 응답하지 않아 머신러닝(SVM)만으로 골랐어요. 정확도가 낮으니 잠시 뒤에 다시 해보세요.</p>
+      )}
+
+      <section className="summary">
         <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
+          <p>결과 요약 · {data.name} · {data.country}</p>
+          <h2><span className={red ? "dot red" : "dot green"} />{red ? "코드에 따라 비용이 달라져요" : "어느 후보든 비용이 같아요"}</h2>
+          {!red && <p>비용이 같다는 뜻이지, 코드가 맞다는 뜻은 아니에요.</p>}
         </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
+        <dl>
+          <dt>일반 세율</dt>
+          <dd className={data.diff["일반"] > 0 ? "bad" : "good"}>{gap(data.diff["일반"])}</dd>
+        </dl>
+        <dl>
+          <dt>FTA 적용</dt>
+          {hasFta
+            ? <dd className={data.diff.FTA > 0 ? "bad" : "good"}>{gap(data.diff.FTA)}</dd>
+            : <dd>더 낮은 세율 없음</dd>}
+        </dl>
       </section>
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
+      <div className="list-title">
+        <h2>HS코드 후보 {data.items.length}개</h2>
+        <span>총 수입비용 · 원화 기준</span>
+      </div>
+      <div className="cards">
+        {data.items.map((item, i) => <Card key={item.hs} item={item} rank={i + 1} />)}
+      </div>
     </>
-  )
+  );
 }
 
-export default App
+function Card({ item, rank }) {
+  // 이름에서 반복되는 말을 빼고, 가장 자세한 이름을 제목으로 쓰기
+  const parts = [...new Set(item["이름"].split(" > "))];
+  const last = parts.at(-1);
+  const upper = (parts.at(-2) ?? "").replace(/[([].*?[)\]]/g, "");   // 괄호 설명 빼기
+  const title = last === "기타" && upper ? `${upper.slice(0, 40)} 중 기타` : last;
+  const group = parts.slice(0, -1).join(" > ");
+
+  return (
+    <article className="box">
+      <h3><span className={rank === 1 ? "rank first" : "rank"}>{rank}순위</span>{hsCode(item.hs)}</h3>
+      <p className="item-name">{title}</p>
+      <p className="group" title={group}>{group}</p>
+
+      <div className="price">
+        <span>일반 <b>{item["일반세율"]}%</b></span>
+        <strong>{won(item["일반"]["총비용"])}</strong>
+      </div>
+      {item.FTA ? (
+        <div className="price fta">
+          <span>{item["협정"].replace(/^RCEP_.*/, "RCEP").replace("_", " ")} <b>{item["FTA세율"]}%</b></span>
+          <strong>{won(item.FTA["총비용"])}</strong>
+        </div>
+      ) : (
+        <div className="price none">일반 세율보다 낮은 FTA 세율이 없어요.</div>
+      )}
+
+      {item["주의"].map((text) => <p className="caution" key={text}>⚠️ {text.replace(".0%", "%")}</p>)}
+      <p className="reason"><b>이유</b> {item["이유"]}</p>
+    </article>
+  );
+}
